@@ -13,21 +13,23 @@ namespace esp_motor {
 
 struct Motor::Impl {
     detail::McpwmChannel channel;
-    gpio_num_t dir_gpio;
+    gpio_num_t in1_gpio;
+    gpio_num_t in2_gpio;
     float current_speed;
     bool valid;
 };
 
-Motor::Motor(gpio_num_t pwm_gpio, gpio_num_t dir_gpio)
+Motor::Motor(gpio_num_t pwm_gpio, gpio_num_t in1_gpio, gpio_num_t in2_gpio)
     : m_impl(new Impl{})
 {
-    m_impl->dir_gpio = dir_gpio;
+    m_impl->in1_gpio = in1_gpio;
+    m_impl->in2_gpio = in2_gpio;
     m_impl->current_speed = 0.0f;
     m_impl->valid = false;
 
-    // Configure direction GPIO as output
+    // Configure H-bridge direction GPIOs as outputs
     gpio_config_t io_conf = {};
-    io_conf.pin_bit_mask = 1ULL << dir_gpio;
+    io_conf.pin_bit_mask = (1ULL << in1_gpio) | (1ULL << in2_gpio);
     io_conf.mode = GPIO_MODE_OUTPUT;
     io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
     io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
@@ -35,11 +37,12 @@ Motor::Motor(gpio_num_t pwm_gpio, gpio_num_t dir_gpio)
 
     esp_err_t ret = gpio_config(&io_conf);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to configure direction GPIO %d: %s",
-                 dir_gpio, esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to configure IN1/IN2 GPIOs (%d, %d): %s",
+                 in1_gpio, in2_gpio, esp_err_to_name(ret));
         return;
     }
-    gpio_set_level(dir_gpio, 0);
+    gpio_set_level(in1_gpio, 0);
+    gpio_set_level(in2_gpio, 0);
 
     // Allocate MCPWM channel
     ret = detail::McpwmPool::allocate(static_cast<int>(pwm_gpio), m_impl->channel);
@@ -50,7 +53,8 @@ Motor::Motor(gpio_num_t pwm_gpio, gpio_num_t dir_gpio)
     }
 
     m_impl->valid = true;
-    ESP_LOGI(TAG, "Motor created: pwm_gpio=%d dir_gpio=%d", pwm_gpio, dir_gpio);
+    ESP_LOGI(TAG, "Motor created: pwm_gpio=%d in1_gpio=%d in2_gpio=%d",
+             pwm_gpio, in1_gpio, in2_gpio);
 }
 
 Motor::~Motor()
@@ -93,8 +97,16 @@ void Motor::setSpeed(float speed)
 
     speed = std::clamp(speed, -1.0f, 1.0f);
 
-    bool reverse = speed < 0.0f;
-    gpio_set_level(m_impl->dir_gpio, reverse ? 1 : 0);
+    if (speed > 0.0f) {
+        gpio_set_level(m_impl->in1_gpio, 1);
+        gpio_set_level(m_impl->in2_gpio, 0);
+    } else if (speed < 0.0f) {
+        gpio_set_level(m_impl->in1_gpio, 0);
+        gpio_set_level(m_impl->in2_gpio, 1);
+    } else {
+        gpio_set_level(m_impl->in1_gpio, 0);
+        gpio_set_level(m_impl->in2_gpio, 0);
+    }
 
     float magnitude = std::fabsf(speed);
     uint32_t compare_value = static_cast<uint32_t>(

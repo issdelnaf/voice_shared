@@ -2,14 +2,14 @@
 
 ESP-IDF C++ component for controlling DC motors via the **MCPWM peripheral** on **ESP32-S3**.
 
-Supports **PWM + DIR** type motor drivers — one PWM signal for speed, one GPIO for direction.
+Supports **PWM + IN1/IN2** type motor drivers — one PWM signal for speed and two GPIOs for direction.
 
 ---
 
 ## Hardware Requirements
 
 - **Target:** ESP32-S3
-- **Driver type:** PWM + DIR (e.g. DRV8833, TB6612FNG, L298N-compatible)
+- **Driver type:** PWM + IN1/IN2 (e.g. L293D, L298N, TB6612FNG)
 - **Max motors:** 12 (hardware limit: 2 MCPWM groups × 3 operators × 2 generators)
 
 ---
@@ -40,8 +40,8 @@ Include the header:
 
 extern "C" void app_main(void)
 {
-    esp_motor::Motor left(GPIO_NUM_1, GPIO_NUM_2);   // pwm_gpio, dir_gpio
-    esp_motor::Motor right(GPIO_NUM_3, GPIO_NUM_4);
+    esp_motor::Motor left(GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_3);   // pwm_gpio, in1_gpio, in2_gpio
+    esp_motor::Motor right(GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6);
 
     left.setSpeed(0.7f);    // 70% forward
     right.setSpeed(-0.5f);  // 50% reverse
@@ -60,15 +60,16 @@ extern "C" void app_main(void)
 #### Constructor
 
 ```cpp
-Motor(gpio_num_t pwm_gpio, gpio_num_t dir_gpio)
+Motor(gpio_num_t pwm_gpio, gpio_num_t in1_gpio, gpio_num_t in2_gpio)
 ```
 
-Allocates one MCPWM generator from the hardware pool and configures the direction GPIO.
+Allocates one MCPWM generator from the hardware pool and configures IN1/IN2 GPIOs.
 
 | Parameter | Description |
 |-----------|-------------|
 | `pwm_gpio` | GPIO for the PWM speed signal |
-| `dir_gpio` | GPIO for the direction signal |
+| `in1_gpio` | GPIO for H-bridge IN1 |
+| `in2_gpio` | GPIO for H-bridge IN2 |
 
 If no MCPWM hardware is available (all 12 slots in use), construction succeeds but the motor is marked invalid. Always check `isValid()` before use.
 
@@ -84,9 +85,9 @@ Sets motor speed and direction.
 
 | Value | Behaviour |
 |-------|-----------|
-| `0.0` | Stopped (0% duty) |
-| `> 0.0` | Forward |
-| `< 0.0` | Reverse |
+| `0.0` | Stopped/coast (`IN1=0`, `IN2=0`, 0% duty) |
+| `> 0.0` | Forward (`IN1=1`, `IN2=0`) |
+| `< 0.0` | Reverse (`IN1=0`, `IN2=1`) |
 
 - Range: **-1.0 to 1.0** (values outside this range are clamped)
 - Maps linearly to PWM duty cycle: `duty = |speed| × 100%`
@@ -132,7 +133,7 @@ Returns `true` if MCPWM hardware was allocated successfully. Returns `false` if:
 Always check before using a motor object:
 
 ```cpp
-esp_motor::Motor m(GPIO_NUM_5, GPIO_NUM_6);
+esp_motor::Motor m(GPIO_NUM_5, GPIO_NUM_6, GPIO_NUM_7);
 if (!m.isValid()) {
     ESP_LOGE(TAG, "Motor init failed");
     return;
@@ -165,7 +166,7 @@ Motors own hardware resources and cannot be copied. They can be moved into conta
 
 ```cpp
 std::vector<esp_motor::Motor> motors;
-motors.emplace_back(GPIO_NUM_1, GPIO_NUM_2);
+motors.emplace_back(GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_3);
 ```
 
 ---

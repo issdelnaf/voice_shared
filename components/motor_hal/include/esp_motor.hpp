@@ -9,14 +9,14 @@ namespace detail {
 struct McpwmChannel;
 }
 
-/// Motor control class for PWM+DIR type DC motor drivers.
+/// Motor control class for PWM + IN1/IN2 type DC motor drivers.
 ///
 /// Each Motor instance allocates one MCPWM generator + comparator from the
 /// hardware resource pool. Timers and operators are created on demand and
 /// shared across motors.
 ///
 /// Usage:
-///   esp_motor::Motor left(GPIO_NUM_1, GPIO_NUM_2);
+///   esp_motor::Motor left(GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_3);
 ///   left.setSpeed(0.7f);   // forward at 70%
 ///   left.setSpeed(-0.5f);  // reverse at 50%
 ///   left.stop();
@@ -25,8 +25,9 @@ class Motor {
 public:
     /// Construct a motor on the given pins.
     /// @param pwm_gpio  GPIO number for the PWM output (speed)
-    /// @param dir_gpio  GPIO number for the direction output
-    Motor(gpio_num_t pwm_gpio, gpio_num_t dir_gpio);
+    /// @param in1_gpio  GPIO number for H-bridge input IN1
+    /// @param in2_gpio  GPIO number for H-bridge input IN2
+    Motor(gpio_num_t pwm_gpio, gpio_num_t in1_gpio, gpio_num_t in2_gpio);
 
     /// Destructor. Releases the MCPWM channel back to the pool.
     ~Motor();
